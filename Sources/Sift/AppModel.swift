@@ -5,6 +5,7 @@ import Foundation
 final class AppModel: ObservableObject {
     let storageOverview = StorageOverviewModel()
     let memoryOverview = MemoryOverviewModel()
+    let storageReview = LargeStorageReviewModel()
     @Published var workspaces: [Workspace] = []
     @Published var dockerState: DockerState = .checking
     @Published var globalCaches: [GlobalCache] = []
@@ -222,6 +223,10 @@ final class AppModel: ObservableObject {
 
     func scan(inBackground: Bool = false, preservingMessage: Bool = false) {
         guard !isScanning, !isCleaning else { return }
+        let excluded = UserDefaults.standard.stringArray(forKey: "excludedAutoProjectRoots.v1") ?? []
+        for root in HomeProjectDiscovery().roots(excluding: excluded) where !searchRoots.contains(where: { $0.path == root.path }) {
+            searchRoots.append(root)
+        }
         isScanning = true
         isBackgroundRefreshing = inBackground
         scannedWorkspaceCount = 0
@@ -770,6 +775,8 @@ final class AppModel: ObservableObject {
 
     func removeSearchRoot(_ url: URL) {
         searchRoots.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+        var excluded = UserDefaults.standard.stringArray(forKey: "excludedAutoProjectRoots.v1") ?? []
+        if !excluded.contains(url.path) { excluded.append(url.path); UserDefaults.standard.set(excluded, forKey: "excludedAutoProjectRoots.v1") }
         saveRoots()
         scan()
     }
@@ -849,8 +856,7 @@ final class AppModel: ObservableObject {
         current.set(true, forKey: marker)
     }
 
-    private static func defaultSearchRoots() -> [URL] {
-        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    static func defaultSearchRoots(home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)) -> [URL] {
         let candidates = [
             home.appendingPathComponent(".codex/worktrees", isDirectory: true),
             home.appendingPathComponent("claude/worktrees", isDirectory: true),
@@ -866,6 +872,7 @@ final class AppModel: ObservableObject {
             home.appendingPathComponent("Projects", isDirectory: true),
             home.appendingPathComponent("Documents/Eigene_Projekte", isDirectory: true)
         ]
-        return candidates.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let excluded = UserDefaults.standard.stringArray(forKey: "excludedAutoProjectRoots.v1") ?? []
+        return candidates.filter { FileManager.default.fileExists(atPath: $0.path) } + HomeProjectDiscovery(home: home).roots(excluding: excluded)
     }
 }

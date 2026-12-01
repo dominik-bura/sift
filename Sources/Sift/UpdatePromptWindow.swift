@@ -104,11 +104,19 @@ struct UpdatePromptView: View {
 /// during preloading). Menu-bar panels can be key without activating their app.
 struct UpdateInteractionMonitor: NSViewRepresentable {
     let allowsPrompt: Bool
+    var onOpen: () -> Void = {}
     let onChange: (Bool, Bool) -> Void
     static func isInteracting(isVisible: Bool, isKey: Bool) -> Bool { isVisible && isKey }
-    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.allowsPrompt = allowsPrompt
+        view.onOpen = onOpen
+        view.onChange = onChange
+        return view
+    }
     func updateNSView(_ view: MonitorView, context: Context) {
         view.allowsPrompt = allowsPrompt
+        view.onOpen = onOpen
         view.onChange = onChange
         view.notifyLater()
     }
@@ -118,13 +126,29 @@ struct UpdateInteractionMonitor: NSViewRepresentable {
     }
     final class MonitorView: NSView {
         var allowsPrompt = true
+        var onOpen: (() -> Void)?
         var onChange: ((Bool, Bool) -> Void)?
         private var tokens: [NSObjectProtocol] = []
+        private var visibilityObservation: NSKeyValueObservation?
+        private weak var observedWindow: NSWindow?
+        private var visibility = MenuWindowVisibility()
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window !== observedWindow else { notifyLater(); return }
+            visibilityObservation?.invalidate()
+            visibilityObservation = nil
+            observedWindow = window
+            visibility = MenuWindowVisibility()
             for token in tokens { NotificationCenter.default.removeObserver(token) }
             tokens = []
             if let window {
+                // Visibility changes survive SwiftUI retaining/preloading its
+                // menu content. Key-window notifications alone also fire when
+                // Settings or an update panel takes focus, not just on opening.
+                visibilityObservation = window.observe(\.isVisible, options: [.initial, .new]) { [weak self] window, change in
+                    let visible = change.newValue ?? window.isVisible
+                    MainActor.assumeIsolated { self?.recordVisibility(visible) }
+                }
                 for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
                     tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                         Task { @MainActor [weak self] in self?.notifyLater() }
@@ -138,13 +162,31 @@ struct UpdateInteractionMonitor: NSViewRepresentable {
             }
             notifyLater()
         }
+        private func recordVisibility(_ visible: Bool) {
+            guard visibility.update(visible) else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window?.isVisible == true else { return }
+                self.onOpen?()
+            }
+        }
         func notifyLater() {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                self.recordVisibility(self.window?.isVisible == true)
                 self.onChange?(UpdateInteractionMonitor.isInteracting(isVisible: self.window?.isVisible == true,
                                                                       isKey: self.window?.isKeyWindow == true), self.allowsPrompt)
             }
         }
         deinit { for token in tokens { NotificationCenter.default.removeObserver(token) } }
+    }
+}
+
+/// A visibility edge, not focus or view appearance, defines a menu opening.
+struct MenuWindowVisibility {
+    private(set) var isVisible = false
+    mutating func update(_ visible: Bool) -> Bool {
+        let opened = visible && !isVisible
+        isVisible = visible
+        return opened
     }
 }

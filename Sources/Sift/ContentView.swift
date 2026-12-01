@@ -39,6 +39,7 @@ struct ContentView: View {
                             }
                             cleanupDashboard
                             if isInitialScan { scanProgress } else { worktreesSection }
+                            LargeStorageReviewView(model: model.storageReview, projectRoots: reviewProjectRoots)
                         }
                     }
                     .padding(.horizontal, 18)
@@ -75,13 +76,9 @@ struct ContentView: View {
         // nested glass doesn't turn the whole panel into a silver-gray plate.
         .background(colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.08))
         .tint(SiftTheme.accent)
-        .background(UpdateInteractionMonitor(allowsPrompt: !showSettings && confirmation == nil) { active, allowed in
+        .background(UpdateInteractionMonitor(allowsPrompt: !showSettings && confirmation == nil, onOpen: refreshForMenuOpening) { active, allowed in
             model.setUpdatePromptContext(active: active, allowsPrompt: allowed)
         })
-        .onAppear {
-            model.refreshDiskSpace()
-            model.scanIfStale()
-        }
         .task {
             while !Task.isCancelled {
                 model.refreshDiskSpace()
@@ -93,6 +90,13 @@ struct ContentView: View {
         .onChange(of: section) { _, section in
             if section != .cleanup { cleanupReviewTarget = nil }
         }
+    }
+
+    private func refreshForMenuOpening() {
+        model.refreshDiskSpace()
+        model.scanIfStale()
+        model.storageReview.refreshIfStale(projectRoots: reviewProjectRoots)
+        if section == .memory { model.memoryOverview.refresh() }
     }
 
     private func confirmationOverlay(_ kind: CleanupConfirmation) -> some View {
@@ -682,6 +686,7 @@ struct ContentView: View {
     }
 
     private var isInitialScan: Bool { model.isScanning && model.workspaces.isEmpty }
+    private var reviewProjectRoots: [URL] { model.workspaces.map(\.url) + model.searchRoots }
 
     private var updateAvailable: Bool {
         model.hasAvailableUpdate

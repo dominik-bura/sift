@@ -27,6 +27,10 @@ Sift finds regenerable files across Git worktrees—such as `node_modules`, `.ne
 
 Sift has two tabs: **Clean up** and **Memory**. For the broader disk breakdown, choose **Open macOS Storage Settings…** in Sift’s settings. The separate Storage investigation tab has been removed; opening Sift does not start a whole-disk scan or request access to protected libraries.
 
+**Worth reviewing**, below the cleanup list, is a separate read-only inventory of large storage (normally at least 1 GB): known VM locations, Alfred's installed data, SDKs/toolchains including ESP-IDF found within configured project roots, downloaded AI models, agent conversations, Xcode archives, and installed app bundles. Rows show allocated size and **Reveal in Finder**, never a cleanup action. Expand a row for its exact path, measurement time, and skipped-location warnings. These values are excluded from every cleanup total; persistent data is not assumed disposable or inactive, and APFS-shared bytes are not guaranteed savings.
+
+Review scans are bounded metadata-only checks, publish results progressively, and refresh on opening Sift after ten minutes (or manually). They do not scan the whole disk, follow symlinks, enter known protected media libraries, or search dependencies for SDKs. **Add folder…** explicitly includes another specific location; broad home/system roots are not supported. Added folders can be removed from the review list without deleting files. Permission failures and scan limits are shown as partial measurements, not empty locations.
+
 The internal storage scanner and privacy protections remain available to the codebase. Known protected locations are excluded before opening them during broad discovery; explicitly configured project roots remain usable. This conservative path policy is not an exhaustive macOS permission detector. No privacy settings are changed automatically.
 
 Folder-attributed sizes can include shared APFS blocks and must not be interpreted as guaranteed savings. Global cache rows show **stored** size; Sift measures the observed macOS free-space change after cleanup. uv's physical-space reporting option is enabled only when the installed version supports it.
@@ -58,7 +62,7 @@ Additional cleanup uses narrow boundaries:
 - Pulumi plugins, simulator devices, Playwright browsers, and other pnpm stores require individual confirmation and are excluded from **Clean eligible…**, as are blocked caches. Bulk confirmation names the eligible sources before executing anything.
 - Each measured cache shows when it last changed. This is the newest modification date inside the cache, not a last-use date. A cache changed in the last 14 days is probably still in use, so clearing it mostly causes the same data to download again: **Clean eligible…** skips it, while its own **Clean…** button stays available. Prune-only sources are unaffected.
 
-VM disks, personal files, downloads, and agent conversations are inspectable in Storage and Finder, but Sift does not delete them through these new cleanup actions. Storage snapshots contain local paths and sizes, remain on the Mac, and are never uploaded.
+Known VM disks, SDKs, app installations, models, and agent conversations can appear in **Worth reviewing**, with Finder reveal only. Other personal files and downloads can be investigated in macOS Storage Settings or explicitly added to review. Sift does not delete them through these cleanup actions. Review results contain local paths and sizes, remain on the Mac, and are never uploaded.
 
 ## Install
 
@@ -100,6 +104,10 @@ Sift requires macOS 14 Sonoma or newer.
 4. Click **Move to Trash** and confirm the cleanup.
 
 Use the gear in the bottom-left corner to add or remove scanned project folders, choose the worktree cleanup mode, see the installed version, or check for updates.
+
+Every actual menu-window opening checks freshness, even when macOS retains the same SwiftUI view: cleanup/worktrees/Docker refresh after one minute and Worth reviewing after ten minutes. Disk free space updates immediately; the Memory tab refreshes its app list when reopened. Existing busy guards prevent duplicate scans and starting a cleanup scan during active cleanup. Hidden view preloading and focus changes within an already-open menu do not trigger another opening refresh.
+
+Sift also automatically discovers local Git checkouts directly in your home folder or one container level below it (for example `~/promptic` and `~/Intern/customGPT`). Only the identified checkouts are added, not unrelated contents of the container. Discovery is bounded, skips protected folders, symlinks, and cloud-placeholder directories, and runs on startup and refresh. Removing an automatically discovered checkout from Settings keeps it excluded from automatic discovery. Known agent worktree roots—including `~/.t3/worktrees`—remain included by default. This does not add whole-project sizes to review or make project roots selectable for deletion.
 
 Release builds check for updates on launch and every six hours. By default, Sift shows a native update window while you are using the app, not over another app or during cleanup. Choose **Update & Relaunch**, **Remind Me Tomorrow**, or **Skip This Version**. Reminder and skip choices survive restarts; the gear badge and manual Update action remain available.
 
